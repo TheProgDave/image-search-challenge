@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="ImageSearch.Api/ImageSearch.Api.csproj" />
+  <Project Path="ImageSearch.Tests/ImageSearch.Tests.csproj" />
+</Solution>
