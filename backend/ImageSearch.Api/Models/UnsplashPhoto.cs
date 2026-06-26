@@ -11,4 +11,5 @@ public record UnsplashPhoto(
     string AuthorName,
     string AuthorProfileUrl,
     string ThumbnailUrl,
-    string SmallUrl);
+    string SmallUrl,
+    string SourceUrl);

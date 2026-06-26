@@ -16,8 +16,8 @@ public sealed class SearchController : ControllerBase
     }
 
     /// <summary>
-    /// Accepts a text query and returns the images to display. For now this
-    /// returns placeholder data via <see cref="MockImageSearchService"/>.
+    /// Accepts a text query and returns the processed images to display,
+    /// with URLs pointing at the resized variants served by this API.
     /// </summary>
     [HttpPost]
     public async Task<ActionResult<SearchResponse>> Search(

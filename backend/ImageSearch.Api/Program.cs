@@ -33,9 +33,21 @@ var unsplashOptions = builder.Configuration
 builder.Services.AddSingleton(unsplashOptions);
 
 builder.Services.AddHttpClient<UnsplashSearchClient>();
+builder.Services.AddHttpClient<ImageDownloadService>();
 
-// Real Unsplash-backed search: fetch results, select top 10 by likes, return
-// metadata synchronously. Download/resize pipeline lands in a later slice.
+// Where processed images are written and served from. Relative paths resolve
+// against the app's content root.
+var storageOptions = builder.Configuration
+    .GetSection("Storage")
+    .Get<ImageStorageOptions>() ?? new ImageStorageOptions();
+storageOptions.RootPath = Path.Combine(builder.Environment.ContentRootPath, storageOptions.RootPath);
+builder.Services.AddSingleton(storageOptions);
+builder.Services.AddSingleton<ImageResizeService>();
+builder.Services.AddSingleton<ImageStore>();
+
+// Real Unsplash-backed search: fetch results, select top 10 by likes, download
+// + resize each, and return served image URLs. Processing is sequential for now;
+// concurrency control lands in issue 004.
 builder.Services.AddScoped<IImageSearchService, ImageSearchOrchestrator>();
 
 var app = builder.Build();
@@ -44,6 +56,15 @@ if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
 }
+
+// Serve processed images from the storage folder. The directory must exist
+// before the middleware is wired up.
+Directory.CreateDirectory(storageOptions.RootPath);
+app.UseStaticFiles(new StaticFileOptions
+{
+    FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(storageOptions.RootPath),
+    RequestPath = ImageStore.RequestPath,
+});
 
 app.UseCors(FrontendCorsPolicy);
 

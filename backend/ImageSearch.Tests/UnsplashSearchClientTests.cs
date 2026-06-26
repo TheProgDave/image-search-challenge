@@ -14,7 +14,7 @@ public class UnsplashSearchClientTests
             {
               "id": "abc123",
               "likes": 42,
-              "urls": { "thumb": "https://img/abc/thumb", "small": "https://img/abc/small" },
+              "urls": { "thumb": "https://img/abc/thumb", "small": "https://img/abc/small", "full": "https://img/abc/full" },
               "user": { "name": "Jane Doe", "links": { "html": "https://unsplash.com/@jane" } }
             }
           ]
@@ -31,6 +31,7 @@ public class UnsplashSearchClientTests
         Assert.Equal("https://unsplash.com/@jane", photo.AuthorProfileUrl);
         Assert.Equal("https://img/abc/thumb", photo.ThumbnailUrl);
         Assert.Equal("https://img/abc/small", photo.SmallUrl);
+        Assert.Equal("https://img/abc/full", photo.SourceUrl);
     }
 
     [Fact]

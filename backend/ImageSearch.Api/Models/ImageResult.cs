@@ -2,7 +2,7 @@ namespace ImageSearch.Api.Models;
 
 /// <summary>
 /// A single processed image returned to the front end. URLs point at the
-/// resized variants served by the back end (placeholder data for now).
+/// resized variants served by the back end (relative to the API origin).
 /// </summary>
 public record ImageResult(
     string Id,
