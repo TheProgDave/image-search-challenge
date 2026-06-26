@@ -1,0 +1,6 @@
+@ImageSearch.Api_HostAddress = http://localhost:5290
+
+GET {{ImageSearch.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
