@@ -28,5 +28,20 @@ export async function search(query: string): Promise<SearchResponse> {
     throw new Error(data?.message ?? `Request failed (${response.status}).`)
   }
 
-  return data
+  // Image URLs are served by the back end relative to its origin; resolve them
+  // to absolute URLs the browser can load directly.
+  return {
+    ...data,
+    images: data.images.map((image) => ({
+      ...image,
+      thumbnailUrl: resolveUrl(image.thumbnailUrl),
+      smallUrl: resolveUrl(image.smallUrl),
+    })),
+  }
+}
+
+// Resolves a back-end-relative path (e.g. "/images/...") against the API base
+// URL; leaves absolute URLs untouched.
+function resolveUrl(url: string): string {
+  return url.startsWith('/') ? `${API_BASE_URL}${url}` : url
 }
