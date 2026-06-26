@@ -24,9 +24,19 @@ builder.Services.AddCors(options =>
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 
-// Skeleton search service returning placeholder data; replaced by the real
-// Unsplash-backed pipeline in a later slice.
-builder.Services.AddScoped<IImageSearchService, MockImageSearchService>();
+// Unsplash configuration (API key + base URL). The access key is supplied via
+// configuration only; full secrets setup (User Secrets / env override) is
+// issue 008. Bound once at startup and shared with the typed HttpClient client.
+var unsplashOptions = builder.Configuration
+    .GetSection("Unsplash")
+    .Get<UnsplashOptions>() ?? new UnsplashOptions();
+builder.Services.AddSingleton(unsplashOptions);
+
+builder.Services.AddHttpClient<UnsplashSearchClient>();
+
+// Real Unsplash-backed search: fetch results, select top 10 by likes, return
+// metadata synchronously. Download/resize pipeline lands in a later slice.
+builder.Services.AddScoped<IImageSearchService, ImageSearchOrchestrator>();
 
 var app = builder.Build();
 
