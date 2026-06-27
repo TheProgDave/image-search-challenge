@@ -9,10 +9,12 @@ namespace ImageSearch.Api.Controllers;
 public sealed class SearchController : ControllerBase
 {
     private readonly IServiceScopeFactory _scopeFactory;
+    private readonly IRateLimitTracker _rateLimitTracker;
 
-    public SearchController(IServiceScopeFactory scopeFactory)
+    public SearchController(IServiceScopeFactory scopeFactory, IRateLimitTracker rateLimitTracker)
     {
         _scopeFactory = scopeFactory;
+        _rateLimitTracker = rateLimitTracker;
     }
 
     /// <summary>
@@ -25,6 +27,10 @@ public sealed class SearchController : ControllerBase
     {
         if (!ModelState.IsValid)
             return BadRequest(new { message = "Query and connectionId are required." });
+
+        if (_rateLimitTracker.Remaining == 0)
+            return StatusCode(StatusCodes.Status429TooManyRequests,
+                new { success = false, message = "Unsplash rate limit reached. Please try again later." });
 
         var jobId = Guid.NewGuid();
 
