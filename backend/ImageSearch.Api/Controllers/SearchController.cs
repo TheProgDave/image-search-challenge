@@ -8,33 +8,33 @@ namespace ImageSearch.Api.Controllers;
 [Route("api/[controller]")]
 public sealed class SearchController : ControllerBase
 {
-    private readonly IImageSearchService _searchService;
+    private readonly IServiceScopeFactory _scopeFactory;
 
-    public SearchController(IImageSearchService searchService)
+    public SearchController(IServiceScopeFactory scopeFactory)
     {
-        _searchService = searchService;
+        _scopeFactory = scopeFactory;
     }
 
     /// <summary>
-    /// Accepts a text query and returns the processed images to display,
-    /// with URLs pointing at the resized variants served by this API.
+    /// Accepts a search query and SignalR connection ID, fires the pipeline in
+    /// the background, and returns a job ID immediately. Progress and completion
+    /// events are pushed directly to the caller via the SignalR hub.
     /// </summary>
     [HttpPost]
-    public async Task<ActionResult<SearchResponse>> Search(
-        [FromBody] SearchRequest request,
-        CancellationToken cancellationToken)
+    public IActionResult Search([FromBody] SearchRequest request)
     {
         if (!ModelState.IsValid)
-        {
-            return BadRequest(new SearchResponse(
-                Success: false,
-                Message: "A search query is required.",
-                Status: JobStatus.Failed,
-                Images: [],
-                Failures: []));
-        }
+            return BadRequest(new { message = "Query and connectionId are required." });
 
-        var response = await _searchService.SearchAsync(request.Query, cancellationToken);
-        return Ok(response);
+        var jobId = Guid.NewGuid();
+
+        _ = Task.Run(async () =>
+        {
+            await using var scope = _scopeFactory.CreateAsyncScope();
+            var service = scope.ServiceProvider.GetRequiredService<IImageSearchService>();
+            await service.RunAsync(jobId, request.Query, request.ConnectionId, CancellationToken.None);
+        });
+
+        return Accepted(new StartJobResponse(jobId));
     }
 }

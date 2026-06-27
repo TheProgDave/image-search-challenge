@@ -2,20 +2,13 @@ using ImageSearch.Api.Models;
 
 namespace ImageSearch.Api.Services;
 
-/// <summary>
-/// Coordinates a single search: fetches results via <see cref="IUnsplashSearchClient"/>,
-/// selects the top images by like count, then downloads, resizes, and stores each
-/// one under a bounded-concurrency fan-out, returning URLs to the served
-/// thumbnail/small variants. Each image is processed in its own try/catch so one
-/// failure never blocks or cancels the others, and an overall
-/// <see cref="JobStatus"/> is derived from the mix of per-image outcomes.
-/// </summary>
 public sealed class ImageSearchOrchestrator : IImageSearchService
 {
     private readonly IUnsplashSearchClient _client;
     private readonly IImageDownloadService _downloader;
     private readonly IImageResizeService _resizer;
     private readonly IImageStore _store;
+    private readonly IJobNotifier _notifier;
     private readonly OrchestratorOptions _options;
 
     public ImageSearchOrchestrator(
@@ -23,16 +16,18 @@ public sealed class ImageSearchOrchestrator : IImageSearchService
         IImageDownloadService downloader,
         IImageResizeService resizer,
         IImageStore store,
+        IJobNotifier notifier,
         OrchestratorOptions options)
     {
         _client = client;
         _downloader = downloader;
         _resizer = resizer;
         _store = store;
+        _notifier = notifier;
         _options = options;
     }
 
-    public async Task<SearchResponse> SearchAsync(string query, CancellationToken cancellationToken)
+    public async Task RunAsync(Guid jobId, string query, string connectionId, CancellationToken cancellationToken)
     {
         IReadOnlyList<UnsplashPhoto> photos;
         try
@@ -41,24 +36,15 @@ public sealed class ImageSearchOrchestrator : IImageSearchService
         }
         catch (Exception ex)
         {
-            // The search call itself failed (Unsplash down, rate-limited, etc.):
-            // there are no per-image results to report — fail the whole job.
-            return new SearchResponse(
-                Success: false,
-                Message: $"Search failed: {ex.Message}",
-                Status: JobStatus.Failed,
-                Images: [],
-                Failures: []);
+            await _notifier.NotifyJobCompleteAsync(
+                connectionId, jobId, JobStatus.Failed, $"Search failed: {ex.Message}", cancellationToken);
+            return;
         }
 
         var selected = ImageSelector.SelectTop(photos);
 
-        var jobId = Guid.NewGuid();
+        await _notifier.NotifyJobStartedAsync(connectionId, jobId, selected.Count, cancellationToken);
 
-        // Fan out the per-image pipeline, capping how many run at once via
-        // MaxDegreeOfParallelism. Each result is written back at its source index
-        // so the output stays in selection (likes) order regardless of which
-        // finished first.
         var outcomes = new ImageOutcome[selected.Count];
         await Parallel.ForEachAsync(
             selected.Select((photo, index) => (photo, index)),
@@ -67,39 +53,26 @@ public sealed class ImageSearchOrchestrator : IImageSearchService
                 MaxDegreeOfParallelism = Math.Max(1, _options.MaxConcurrency),
                 CancellationToken = cancellationToken,
             },
-            async (item, ct) => outcomes[item.index] = await ProcessImageAsync(jobId, item.photo, ct));
-
-        var images = new List<ImageResult>(outcomes.Length);
-        var failures = new List<ImageFailure>();
-        foreach (var outcome in outcomes)
-        {
-            if (outcome.Result is not null)
+            async (item, ct) =>
             {
-                images.Add(outcome.Result);
-            }
-            else if (outcome.Failure is not null)
-            {
-                failures.Add(outcome.Failure);
-            }
-        }
+                var outcome = await ProcessImageAsync(jobId, item.photo, ct);
+                outcomes[item.index] = outcome;
 
-        var status = DetermineStatus(images.Count, failures.Count);
-        var message = BuildMessage(query, images.Count, failures.Count);
+                if (outcome.Result is not null)
+                    await _notifier.NotifyImageProgressAsync(connectionId, jobId, outcome.Result, ct);
+                else if (outcome.Failure is not null)
+                    await _notifier.NotifyImageFailureAsync(connectionId, jobId, outcome.Failure, ct);
+            });
 
-        return new SearchResponse(
-            Success: true,
-            Message: message,
-            Status: status,
-            Images: images,
-            Failures: failures);
+        var succeeded = outcomes.Count(o => o.Result is not null);
+        var failed = outcomes.Count(o => o.Failure is not null);
+
+        var status = DetermineStatus(succeeded, failed);
+        var message = BuildMessage(query, succeeded, failed);
+
+        await _notifier.NotifyJobCompleteAsync(connectionId, jobId, status, message, cancellationToken);
     }
 
-    /// <summary>
-    /// Runs the download → resize → store pipeline for a single image. Any
-    /// failure is caught and returned as an <see cref="ImageFailure"/> so one bad
-    /// image never cancels the others; the concurrency cap is applied by the
-    /// caller's <see cref="ParallelOptions.MaxDegreeOfParallelism"/>.
-    /// </summary>
     private async Task<ImageOutcome> ProcessImageAsync(
         Guid jobId, UnsplashPhoto photo, CancellationToken cancellationToken)
     {
@@ -123,27 +96,18 @@ public sealed class ImageSearchOrchestrator : IImageSearchService
         }
     }
 
-    /// <summary>Outcome of processing one image: exactly one field is non-null.</summary>
     private readonly record struct ImageOutcome(ImageResult? Result, ImageFailure? Failure);
 
     private static JobStatus DetermineStatus(int succeeded, int failed)
     {
-        if (failed == 0)
-        {
-            // All selected images processed — or there were no matches at all.
-            return JobStatus.Completed;
-        }
-
-        // At least one failure: PartialSuccess if anything got through, else Failed.
+        if (failed == 0) return JobStatus.Completed;
         return succeeded > 0 ? JobStatus.PartialSuccess : JobStatus.Failed;
     }
 
     private static string BuildMessage(string query, int succeeded, int failed)
     {
         if (succeeded == 0 && failed == 0)
-        {
             return $"No images found for \"{query}\".";
-        }
 
         return failed == 0
             ? $"Showing {succeeded} result(s) for \"{query}\"."
