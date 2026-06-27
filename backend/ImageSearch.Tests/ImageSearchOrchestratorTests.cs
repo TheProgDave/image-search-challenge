@@ -5,84 +5,153 @@ namespace ImageSearch.Tests;
 
 public class ImageSearchOrchestratorTests
 {
+    private static readonly Guid JobId = Guid.Parse("00000000-0000-0000-0000-000000000001");
+    private const string ConnId = "conn-1";
+
     private static UnsplashPhoto Photo(string id, int likes = 0) =>
         new(id, likes, "Author " + id, $"https://unsplash.com/@{id}",
             $"https://img/{id}/thumb", $"https://img/{id}/small", $"https://img/{id}/full");
 
+    // ── tracer bullet ──────────────────────────────────────────────────────────
+
     [Fact]
-    public async Task SearchAsync_WhenAllImagesSucceed_ReturnsCompletedWithEveryImage()
+    public async Task RunAsync_WhenAllImagesSucceed_NotifiesCompleted()
     {
-        var photos = new[] { Photo("a", 30), Photo("b", 20), Photo("c", 10) };
-        var orchestrator = BuildOrchestrator(new FakeSearchClient(photos));
+        var notifier = new FakeJobNotifier();
+        var orchestrator = BuildOrchestrator(new FakeSearchClient([Photo("a", 30)]), notifier: notifier);
 
-        var response = await orchestrator.SearchAsync("cats", CancellationToken.None);
+        await orchestrator.RunAsync(JobId, "cats", ConnId, CancellationToken.None);
 
-        Assert.Equal(JobStatus.Completed, response.Status);
-        Assert.Equal(new[] { "a", "b", "c" }, response.Images.Select(i => i.Id));
-        Assert.Empty(response.Failures);
+        var done = Assert.Single(notifier.CompleteCalls);
+        Assert.Equal(JobId, done.JobId);
+        Assert.Equal(ConnId, done.ConnectionId);
+        Assert.Equal(JobStatus.Completed, done.Status);
     }
 
     [Fact]
-    public async Task SearchAsync_WhenOneImageFails_StillReturnsOthersAndReportsPartialSuccess()
+    public async Task RunAsync_NotifiesJobStartedWithTotalImageCount()
     {
+        var notifier = new FakeJobNotifier();
         var photos = new[] { Photo("a", 30), Photo("b", 20), Photo("c", 10) };
-        // Photo "b" fails to download; "a" and "c" succeed.
+
+        await BuildOrchestrator(new FakeSearchClient(photos), notifier: notifier)
+            .RunAsync(JobId, "cats", ConnId, CancellationToken.None);
+
+        var started = Assert.Single(notifier.StartedCalls);
+        Assert.Equal(ConnId, started.ConnectionId);
+        Assert.Equal(3, started.Total);
+    }
+
+    // ── per-image progress notifications ──────────────────────────────────────
+
+    [Fact]
+    public async Task RunAsync_NotifiesProgressForEachSuccessfulImage()
+    {
+        var notifier = new FakeJobNotifier();
+        var photos = new[] { Photo("a", 30), Photo("b", 20) };
+        var orchestrator = BuildOrchestrator(new FakeSearchClient(photos), notifier: notifier);
+
+        await orchestrator.RunAsync(JobId, "cats", ConnId, CancellationToken.None);
+
+        Assert.Equal(2, notifier.ProgressCalls.Count);
+        Assert.All(notifier.ProgressCalls, c =>
+        {
+            Assert.Equal(JobId, c.JobId);
+            Assert.Equal(ConnId, c.ConnectionId);
+        });
+        Assert.Equal(new[] { "a", "b" }.Order(), notifier.ProgressCalls.Select(c => c.Result.Id).Order());
+    }
+
+    [Fact]
+    public async Task RunAsync_NotifiesFailureForEachFailedImage()
+    {
+        var notifier = new FakeJobNotifier();
+        var photos = new[] { Photo("a", 30), Photo("b", 20) };
+        var downloader = new FakeDownloader((_, _) =>
+            Task.FromException<byte[]>(new HttpRequestException("gone")));
+
+        var orchestrator = BuildOrchestrator(new FakeSearchClient(photos),
+            downloader: downloader, notifier: notifier);
+
+        await orchestrator.RunAsync(JobId, "cats", ConnId, CancellationToken.None);
+
+        Assert.Equal(2, notifier.FailureCalls.Count);
+        Assert.All(notifier.FailureCalls, c =>
+        {
+            Assert.Equal(JobId, c.JobId);
+            Assert.Equal(ConnId, c.ConnectionId);
+        });
+        Assert.Equal(new[] { "a", "b" }.Order(), notifier.FailureCalls.Select(c => c.Failure.Id).Order());
+    }
+
+    // ── overall status derivation via notifier ─────────────────────────────────
+
+    [Fact]
+    public async Task RunAsync_WhenOneImageFails_NotifiesPartialSuccess()
+    {
+        var notifier = new FakeJobNotifier();
+        var photos = new[] { Photo("a", 30), Photo("b", 20), Photo("c", 10) };
         var downloader = new FakeDownloader((url, _) =>
             url.Contains("/b/")
                 ? Task.FromException<byte[]>(new HttpRequestException("download failed"))
                 : Task.FromResult(new byte[] { 1 }));
 
-        var response = await BuildOrchestrator(new FakeSearchClient(photos), downloader)
-            .SearchAsync("cats", CancellationToken.None);
+        await BuildOrchestrator(new FakeSearchClient(photos),
+                downloader: downloader, notifier: notifier)
+            .RunAsync(JobId, "cats", ConnId, CancellationToken.None);
 
-        Assert.Equal(JobStatus.PartialSuccess, response.Status);
-        Assert.Equal(new[] { "a", "c" }, response.Images.Select(i => i.Id));
-        Assert.Equal("b", Assert.Single(response.Failures).Id);
+        Assert.Equal(JobStatus.PartialSuccess, Assert.Single(notifier.CompleteCalls).Status);
+        Assert.Equal(2, notifier.ProgressCalls.Count);
+        Assert.Equal("b", Assert.Single(notifier.FailureCalls).Failure.Id);
     }
 
     [Fact]
-    public async Task SearchAsync_WhenEveryImageFails_ReportsFailedWithNoImages()
+    public async Task RunAsync_WhenEveryImageFails_NotifiesFailed()
     {
+        var notifier = new FakeJobNotifier();
         var photos = new[] { Photo("a"), Photo("b") };
         var downloader = new FakeDownloader((_, _) =>
-            Task.FromException<byte[]>(new HttpRequestException("download failed")));
+            Task.FromException<byte[]>(new HttpRequestException("gone")));
 
-        var response = await BuildOrchestrator(new FakeSearchClient(photos), downloader)
-            .SearchAsync("cats", CancellationToken.None);
+        await BuildOrchestrator(new FakeSearchClient(photos),
+                downloader: downloader, notifier: notifier)
+            .RunAsync(JobId, "cats", ConnId, CancellationToken.None);
 
-        Assert.Equal(JobStatus.Failed, response.Status);
-        Assert.Empty(response.Images);
-        Assert.Equal(2, response.Failures.Count);
+        Assert.Equal(JobStatus.Failed, Assert.Single(notifier.CompleteCalls).Status);
+        Assert.Empty(notifier.ProgressCalls);
+        Assert.Equal(2, notifier.FailureCalls.Count);
     }
 
     [Fact]
-    public async Task SearchAsync_WhenSearchItselfFails_ReportsFailedWithErrorEnvelope()
+    public async Task RunAsync_WhenSearchItselfFails_NotifiesFailedImmediately()
     {
+        var notifier = new FakeJobNotifier();
         var client = new FakeSearchClient(new HttpRequestException("Unsplash is down"));
 
-        var response = await BuildOrchestrator(client).SearchAsync("cats", CancellationToken.None);
+        await BuildOrchestrator(client, notifier: notifier)
+            .RunAsync(JobId, "cats", ConnId, CancellationToken.None);
 
-        Assert.False(response.Success);
-        Assert.Equal(JobStatus.Failed, response.Status);
-        Assert.Empty(response.Images);
-        Assert.Empty(response.Failures);
+        var done = Assert.Single(notifier.CompleteCalls);
+        Assert.Equal(JobStatus.Failed, done.Status);
+        Assert.Empty(notifier.ProgressCalls);
+        Assert.Empty(notifier.FailureCalls);
     }
 
     [Fact]
-    public async Task SearchAsync_WhenNoResults_ReportsCompletedNotFailed()
+    public async Task RunAsync_WhenNoResults_NotifiesCompletedEmpty()
     {
-        var response = await BuildOrchestrator(new FakeSearchClient(Array.Empty<UnsplashPhoto>()))
-            .SearchAsync("nonexistent", CancellationToken.None);
+        var notifier = new FakeJobNotifier();
 
-        // A legitimate zero-match search is a friendly empty result, not a failure.
-        Assert.True(response.Success);
-        Assert.Equal(JobStatus.Completed, response.Status);
-        Assert.Empty(response.Images);
-        Assert.Empty(response.Failures);
+        await BuildOrchestrator(new FakeSearchClient(Array.Empty<UnsplashPhoto>()), notifier: notifier)
+            .RunAsync(JobId, "nonexistent", ConnId, CancellationToken.None);
+
+        Assert.Equal(JobStatus.Completed, Assert.Single(notifier.CompleteCalls).Status);
+        Assert.Empty(notifier.ProgressCalls);
+        Assert.Empty(notifier.FailureCalls);
     }
 
     [Fact]
-    public async Task SearchAsync_NeverRunsMoreImagesAtOnceThanTheConfiguredLimit()
+    public async Task RunAsync_NeverRunsMoreImagesAtOnceThanTheConfiguredLimit()
     {
         const int maxConcurrency = 3;
         var photos = Enumerable.Range(0, 6).Select(i => Photo($"p{i}")).ToArray();
@@ -90,41 +159,38 @@ public class ImageSearchOrchestratorTests
         var current = 0;
         var peak = 0;
         var gate = new object();
-        // Released once the limit is in flight, so the GREEN case resolves fast;
-        // the timeout keeps a sequential (broken) implementation from hanging.
         var reachedLimit = new TaskCompletionSource();
 
         var downloader = new FakeDownloader(async (_, ct) =>
         {
             var inFlight = Interlocked.Increment(ref current);
-            lock (gate)
-            {
-                peak = Math.Max(peak, inFlight);
-            }
+            lock (gate) { peak = Math.Max(peak, inFlight); }
 
             if (inFlight >= maxConcurrency)
-            {
                 reachedLimit.TrySetResult();
-            }
 
             await Task.WhenAny(reachedLimit.Task, Task.Delay(500, ct));
             Interlocked.Decrement(ref current);
             return new byte[] { 1 };
         });
 
-        var response = await BuildOrchestrator(
-                new FakeSearchClient(photos), downloader, maxConcurrency: maxConcurrency)
-            .SearchAsync("cats", CancellationToken.None);
+        var notifier = new FakeJobNotifier();
+        await BuildOrchestrator(new FakeSearchClient(photos),
+                downloader: downloader, notifier: notifier, maxConcurrency: maxConcurrency)
+            .RunAsync(JobId, "cats", ConnId, CancellationToken.None);
 
         Assert.Equal(maxConcurrency, peak);
-        Assert.Equal(JobStatus.Completed, response.Status);
-        Assert.Equal(6, response.Images.Count);
+        Assert.Equal(JobStatus.Completed, Assert.Single(notifier.CompleteCalls).Status);
+        Assert.Equal(6, notifier.ProgressCalls.Count);
     }
+
+    // ── helpers ───────────────────────────────────────────────────────────────
 
     private static ImageSearchOrchestrator BuildOrchestrator(
         IUnsplashSearchClient client,
         IImageDownloadService? downloader = null,
         IImageResizeService? resizer = null,
+        IJobNotifier? notifier = null,
         int maxConcurrency = 3)
     {
         return new ImageSearchOrchestrator(
@@ -132,7 +198,50 @@ public class ImageSearchOrchestratorTests
             downloader ?? new FakeDownloader(),
             resizer ?? new FakeResizer(),
             new FakeStore(),
+            notifier ?? new FakeJobNotifier(),
             new OrchestratorOptions { MaxConcurrency = maxConcurrency });
+    }
+
+    // ── fakes ─────────────────────────────────────────────────────────────────
+
+    private sealed class FakeJobNotifier : IJobNotifier
+    {
+        public record StartedCall(string ConnectionId, Guid JobId, int Total);
+        public record ProgressCall(string ConnectionId, Guid JobId, ImageResult Result);
+        public record FailureCall(string ConnectionId, Guid JobId, ImageFailure Failure);
+        public record CompleteCall(string ConnectionId, Guid JobId, JobStatus Status, string Message);
+
+        // The orchestrator calls these from concurrent tasks; use locks so List<T>
+        // additions are safe even under Parallel.ForEachAsync.
+        private readonly object _gate = new();
+        public List<StartedCall> StartedCalls { get; } = [];
+        public List<ProgressCall> ProgressCalls { get; } = [];
+        public List<FailureCall> FailureCalls { get; } = [];
+        public List<CompleteCall> CompleteCalls { get; } = [];
+
+        public Task NotifyJobStartedAsync(string connectionId, Guid jobId, int total, CancellationToken ct)
+        {
+            lock (_gate) StartedCalls.Add(new(connectionId, jobId, total));
+            return Task.CompletedTask;
+        }
+
+        public Task NotifyImageProgressAsync(string connectionId, Guid jobId, ImageResult result, CancellationToken ct)
+        {
+            lock (_gate) ProgressCalls.Add(new(connectionId, jobId, result));
+            return Task.CompletedTask;
+        }
+
+        public Task NotifyImageFailureAsync(string connectionId, Guid jobId, ImageFailure failure, CancellationToken ct)
+        {
+            lock (_gate) FailureCalls.Add(new(connectionId, jobId, failure));
+            return Task.CompletedTask;
+        }
+
+        public Task NotifyJobCompleteAsync(string connectionId, Guid jobId, JobStatus status, string message, CancellationToken ct)
+        {
+            lock (_gate) CompleteCalls.Add(new(connectionId, jobId, status, message));
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class FakeSearchClient : IUnsplashSearchClient
@@ -166,12 +275,7 @@ public class ImageSearchOrchestratorTests
 
     private sealed class FakeResizer : IImageResizeService
     {
-        private readonly Func<byte[], ResizedImages>? _onResize;
-
-        public FakeResizer(Func<byte[], ResizedImages>? onResize = null) => _onResize = onResize;
-
-        public ResizedImages Resize(byte[] original) =>
-            _onResize?.Invoke(original) ?? new ResizedImages(original, original);
+        public ResizedImages Resize(byte[] original) => new(original, original);
     }
 
     private sealed class FakeStore : IImageStore
