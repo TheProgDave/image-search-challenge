@@ -45,6 +45,24 @@ public class ImageSearchOrchestratorTests
     // ── per-image progress notifications ──────────────────────────────────────
 
     [Fact]
+    public async Task RunAsync_ImageResultCarriesAttributionFromUnsplashPhoto()
+    {
+        var notifier = new FakeJobNotifier();
+        var photo = Photo("abc", likes: 99) with
+        {
+            AuthorName = "Jane Doe",
+            AuthorProfileUrl = "https://unsplash.com/@jane",
+        };
+        await BuildOrchestrator(new FakeSearchClient([photo]), notifier: notifier)
+            .RunAsync(JobId, "cats", ConnId, CancellationToken.None);
+
+        var result = Assert.Single(notifier.ProgressCalls).Result;
+        Assert.Equal("Jane Doe", result.AuthorName);
+        Assert.Equal("https://unsplash.com/@jane", result.AuthorProfileUrl);
+        Assert.Equal(99, result.Likes);
+    }
+
+    [Fact]
     public async Task RunAsync_NotifiesProgressForEachSuccessfulImage()
     {
         var notifier = new FakeJobNotifier();
