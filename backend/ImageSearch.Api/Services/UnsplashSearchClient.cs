@@ -9,7 +9,7 @@ namespace ImageSearch.Api.Services;
 /// <see cref="UnsplashPhoto"/> records. Keeps Unsplash's JSON shape and auth
 /// details contained behind a typed interface.
 /// </summary>
-public sealed class UnsplashSearchClient
+public sealed class UnsplashSearchClient : IUnsplashSearchClient
 {
     // Unsplash caps results per page; the challenge only uses the first page.
     private const int ResultsPerPage = 25;

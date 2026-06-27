@@ -7,7 +7,7 @@ namespace ImageSearch.Api.Services;
 /// returns the URLs at which the static file middleware serves them. Layout:
 /// <c>{RootPath}/{jobId}/{photoId}_small.jpg</c> and <c>..._thumb.jpg</c>.
 /// </summary>
-public sealed class ImageStore
+public sealed class ImageStore : IImageStore
 {
     /// <summary>Request path the static file middleware maps to the storage root.</summary>
     public const string RequestPath = "/images";

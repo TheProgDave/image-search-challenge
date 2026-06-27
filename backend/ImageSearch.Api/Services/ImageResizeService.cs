@@ -9,7 +9,7 @@ namespace ImageSearch.Api.Services;
 /// Aspect ratio is preserved via <see cref="ResizeCalculator"/>; SkiaSharp
 /// performs the actual decode/scale/encode.
 /// </summary>
-public sealed class ImageResizeService
+public sealed class ImageResizeService : IImageResizeService
 {
     private const int SmallLongestEdge = 1024;
     private const int ThumbnailLongestEdge = 256;

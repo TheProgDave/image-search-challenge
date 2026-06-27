@@ -5,7 +5,7 @@ namespace ImageSearch.Api.Services;
 /// <see cref="ImageResizeService"/>. Throws on a non-success status so callers
 /// can isolate per-image failures.
 /// </summary>
-public sealed class ImageDownloadService
+public sealed class ImageDownloadService : IImageDownloadService
 {
     private readonly HttpClient _http;
 
