@@ -30,6 +30,19 @@ public class UnsplashSearchClientTests
         Assert.Null(tracker.Remaining);
     }
 
+    [Fact]
+    public async Task SearchAsync_On429_UpdatesTrackerBeforeThrowing()
+    {
+        var tracker = new CapturingTracker();
+        var headers = new Dictionary<string, string> { ["X-Ratelimit-Remaining"] = "0" };
+        var client = CreateClient("", out _, tracker, headers, HttpStatusCode.TooManyRequests);
+
+        await Assert.ThrowsAsync<HttpRequestException>(() =>
+            client.SearchAsync("cats", CancellationToken.None));
+
+        Assert.Equal(0, tracker.Remaining);
+    }
+
     // ── existing behaviour ────────────────────────────────────────────────────
 
     [Fact]
@@ -90,16 +103,17 @@ public class UnsplashSearchClientTests
         string responseJson,
         out RecordingHandler handler,
         IRateLimitTracker? tracker = null,
-        IReadOnlyDictionary<string, string>? responseHeaders = null)
+        IReadOnlyDictionary<string, string>? responseHeaders = null,
+        HttpStatusCode statusCode = HttpStatusCode.OK)
     {
-        handler = new RecordingHandler(responseJson, responseHeaders);
+        handler = new RecordingHandler(responseJson, responseHeaders, statusCode);
         var http = new HttpClient(handler);
         var options = new UnsplashOptions
         {
             AccessKey = "test-key",
             BaseUrl = "https://api.unsplash.test",
         };
-        return new UnsplashSearchClient(http, options, tracker ?? new NullTracker());
+        return new UnsplashSearchClient(http, options, tracker ?? new CapturingTracker());
     }
 
     /// <summary>Captures the outgoing request and returns a canned JSON body.</summary>
@@ -107,11 +121,16 @@ public class UnsplashSearchClientTests
     {
         private readonly string _responseJson;
         private readonly IReadOnlyDictionary<string, string>? _responseHeaders;
+        private readonly HttpStatusCode _statusCode;
 
-        public RecordingHandler(string responseJson, IReadOnlyDictionary<string, string>? responseHeaders = null)
+        public RecordingHandler(
+            string responseJson,
+            IReadOnlyDictionary<string, string>? responseHeaders = null,
+            HttpStatusCode statusCode = HttpStatusCode.OK)
         {
             _responseJson = responseJson;
             _responseHeaders = responseHeaders;
+            _statusCode = statusCode;
         }
 
         public HttpRequestMessage? LastRequest { get; private set; }
@@ -120,7 +139,7 @@ public class UnsplashSearchClientTests
             HttpRequestMessage request, CancellationToken cancellationToken)
         {
             LastRequest = request;
-            var response = new HttpResponseMessage(HttpStatusCode.OK)
+            var response = new HttpResponseMessage(_statusCode)
             {
                 Content = new StringContent(_responseJson),
             };
@@ -139,9 +158,5 @@ public class UnsplashSearchClientTests
         public void Update(int remaining) => Remaining = remaining;
     }
 
-    private sealed class NullTracker : IRateLimitTracker
-    {
-        public int? Remaining => null;
-        public void Update(int remaining) { }
-    }
+
 }

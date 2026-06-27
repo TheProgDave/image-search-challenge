@@ -42,13 +42,15 @@ public sealed class UnsplashSearchClient : IUnsplashSearchClient
         request.Headers.Add("Authorization", $"Client-ID {_options.AccessKey}");
 
         using var response = await _http.SendAsync(request, cancellationToken);
-        response.EnsureSuccessStatusCode();
 
+        // Read before EnsureSuccessStatusCode so a 429 still updates the tracker to 0.
         if (response.Headers.TryGetValues("X-Ratelimit-Remaining", out var values) &&
-            int.TryParse(values.FirstOrDefault(), out var remaining))
+            int.TryParse(values.First(), out var remaining))
         {
             _rateLimitTracker.Update(remaining);
         }
+
+        response.EnsureSuccessStatusCode();
 
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
         var payload = await JsonSerializer.DeserializeAsync<SearchResponseDto>(
