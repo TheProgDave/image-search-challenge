@@ -14,10 +14,28 @@ export interface ImageFailure {
   reason: string
 }
 
-export interface SearchResponse {
-  success: boolean
-  message: string
+// ── SignalR event payloads ────────────────────────────────────────────────────
+
+export interface JobStartedEvent {
+  jobId: string
+  total: number
+}
+
+export interface ImageProgressEvent {
+  jobId: string
+  type: 'success' | 'failure'
+  result?: ImageResult
+  failure?: ImageFailure
+}
+
+export interface JobCompleteEvent {
+  jobId: string
   status: JobStatus
-  images: ImageResult[]
-  failures: ImageFailure[]
+  message: string
+}
+
+// ── HTTP response ─────────────────────────────────────────────────────────────
+
+export interface StartJobResponse {
+  jobId: string
 }
