@@ -8,4 +8,6 @@ namespace ImageSearch.Api.Models;
 public record SearchResponse(
     bool Success,
     string Message,
-    IReadOnlyList<ImageResult> Images);
+    JobStatus Status,
+    IReadOnlyList<ImageResult> Images,
+    IReadOnlyList<ImageFailure> Failures);

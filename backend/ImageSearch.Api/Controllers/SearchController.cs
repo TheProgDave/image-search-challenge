@@ -29,7 +29,9 @@ public sealed class SearchController : ControllerBase
             return BadRequest(new SearchResponse(
                 Success: false,
                 Message: "A search query is required.",
-                Images: []));
+                Status: JobStatus.Failed,
+                Images: [],
+                Failures: []));
         }
 
         var response = await _searchService.SearchAsync(request.Query, cancellationToken);

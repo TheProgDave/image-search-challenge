@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using ImageSearch.Api.Services;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -21,7 +22,11 @@ builder.Services.AddCors(options =>
         .AllowCredentials());
 });
 
-builder.Services.AddControllers();
+// Serialize enums (e.g. JobStatus) as strings so the front end works with
+// "PartialSuccess" rather than a magic number.
+builder.Services.AddControllers()
+    .AddJsonOptions(options =>
+        options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddOpenApi();
 
 // Unsplash configuration (API key + base URL). The access key is supplied via
@@ -32,8 +37,8 @@ var unsplashOptions = builder.Configuration
     .Get<UnsplashOptions>() ?? new UnsplashOptions();
 builder.Services.AddSingleton(unsplashOptions);
 
-builder.Services.AddHttpClient<UnsplashSearchClient>();
-builder.Services.AddHttpClient<ImageDownloadService>();
+builder.Services.AddHttpClient<IUnsplashSearchClient, UnsplashSearchClient>();
+builder.Services.AddHttpClient<IImageDownloadService, ImageDownloadService>();
 
 // Where processed images are written and served from. Relative paths resolve
 // against the app's content root.
@@ -42,12 +47,18 @@ var storageOptions = builder.Configuration
     .Get<ImageStorageOptions>() ?? new ImageStorageOptions();
 storageOptions.RootPath = Path.Combine(builder.Environment.ContentRootPath, storageOptions.RootPath);
 builder.Services.AddSingleton(storageOptions);
-builder.Services.AddSingleton<ImageResizeService>();
-builder.Services.AddSingleton<ImageStore>();
+builder.Services.AddSingleton<IImageResizeService, ImageResizeService>();
+builder.Services.AddSingleton<IImageStore, ImageStore>();
+
+// Bounded-concurrency + error-isolation tuning for the orchestrator.
+var orchestratorOptions = builder.Configuration
+    .GetSection("Processing")
+    .Get<OrchestratorOptions>() ?? new OrchestratorOptions();
+builder.Services.AddSingleton(orchestratorOptions);
 
 // Real Unsplash-backed search: fetch results, select top 10 by likes, download
-// + resize each, and return served image URLs. Processing is sequential for now;
-// concurrency control lands in issue 004.
+// + resize each under a bounded-concurrency fan-out with per-image error
+// isolation, and return served image URLs plus an overall job status.
 builder.Services.AddScoped<IImageSearchService, ImageSearchOrchestrator>();
 
 var app = builder.Build();
