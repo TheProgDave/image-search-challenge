@@ -33,6 +33,7 @@ builder.Services.AddSignalR()
 var unsplashOptions = builder.Configuration
     .GetSection("Unsplash")
     .Get<UnsplashOptions>() ?? new UnsplashOptions();
+UnsplashOptionsValidator.EnsureValid(unsplashOptions);
 builder.Services.AddSingleton(unsplashOptions);
 
 builder.Services.AddSingleton<IRateLimitTracker, RateLimitTracker>();

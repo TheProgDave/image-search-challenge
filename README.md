@@ -41,6 +41,29 @@ The app is served at `http://localhost:5173` and calls the backend at
 
 ## Configuration
 
+### Unsplash API key (required)
+
+The app won't start without a valid Unsplash access key. The key is **never committed** to the repository and is **never sent to the frontend**.
+
+**Local development — .NET User Secrets (recommended):**
+
+```bash
+cd backend/ImageSearch.Api
+dotnet user-secrets set "Unsplash:AccessKey" "<your-key>"
+```
+
+Get a free key at [unsplash.com/developers](https://unsplash.com/developers).
+
+**Other environments — environment variable:**
+
+```bash
+UNSPLASH__ACCESSKEY=<your-key>
+```
+
+(Double underscore maps to the `Unsplash:AccessKey` configuration path.)
+
+### Other settings
+
 | Setting | Where | Default | Purpose |
 | --- | --- | --- | --- |
 | `Cors:AllowedOrigins` | backend `appsettings.json` | `http://localhost:5173` | Front-end origin(s) allowed to call the API |
