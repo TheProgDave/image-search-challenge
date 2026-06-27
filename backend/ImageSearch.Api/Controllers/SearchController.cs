@@ -26,7 +26,7 @@ public sealed class SearchController : ControllerBase
     public IActionResult Search([FromBody] SearchRequest request)
     {
         if (!ModelState.IsValid)
-            return BadRequest(new { message = "Query and connectionId are required." });
+            return BadRequest(new { success = false, message = "Query and connectionId are required." });
 
         if (_rateLimitTracker.Remaining == 0)
             return StatusCode(StatusCodes.Status429TooManyRequests,

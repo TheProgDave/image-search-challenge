@@ -9,6 +9,23 @@ namespace ImageSearch.Tests;
 
 public class SearchControllerTests
 {
+    // ── model validation ─────────────────────────────────────────────────────
+
+    [Fact]
+    public void Search_WhenModelStateInvalid_Returns400WithSuccessFalseEnvelope()
+    {
+        var controller = BuildController(remaining: null);
+        controller.ModelState.AddModelError("Query", "A search query is required.");
+
+        var result = controller.Search(new SearchRequest(null!, null!));
+
+        var bad = Assert.IsType<BadRequestObjectResult>(result);
+        var json = JsonSerializer.Serialize(bad.Value);
+        using var doc = JsonDocument.Parse(json);
+        Assert.False(doc.RootElement.GetProperty("success").GetBoolean());
+        Assert.False(string.IsNullOrEmpty(doc.RootElement.GetProperty("message").GetString()));
+    }
+
     // ── rate-limit guard ──────────────────────────────────────────────────────
 
     [Fact]

@@ -135,12 +135,6 @@ function App() {
       )}
 
       {images.length > 0 && <ResultsGrid images={images} />}
-
-      {!loading && !error && !status && searched && images.length === 0 && (
-        <p className="text-center text-gray-500 dark:text-gray-400">
-          No images found.
-        </p>
-      )}
     </div>
   )
 }

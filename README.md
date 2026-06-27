@@ -70,3 +70,19 @@ UNSPLASH__ACCESSKEY=<your-key>
 | `VITE_API_BASE_URL` | frontend `.env` (see `.env.example`) | `http://localhost:5290` | Base URL of the backend API |
 
 If you run either side on a different port, update the matching setting above.
+
+## Extensibility Constraints
+
+Two deliberate trade-offs were made to keep scope contained. Both are straightforward to address in a production deployment.
+
+### In-memory job state and SignalR backplane
+
+Job progress is tracked entirely in-memory within the single API process. SignalR pushes events back to the specific connection that started the job, with no shared backplane. Running more than one API instance would break progress delivery — the instance that handles the background pipeline is not guaranteed to be the one holding the client's SignalR connection.
+
+**Production fix:** Add a Redis backplane for SignalR (`AddStackExchangeRedis`) and move job state into a distributed cache or database. Redis handles both concerns with well-understood tooling.
+
+### Single-project structure
+
+The backend lives in one project (`ImageSearch.Api`). Domain logic (image selection, resize math), infrastructure (HTTP clients, disk I/O), and the web layer (controllers, SignalR hub) are separated by folder and interface but share a single assembly.
+
+**How it would evolve:** A natural split is `ImageSearch.Core` (domain models, interfaces, orchestration logic), `ImageSearch.Infrastructure` (Unsplash client, image download/resize, disk storage), and `ImageSearch.Api` (controllers, SignalR hub, DI wiring). This keeps the domain free of framework dependencies and makes each layer independently testable. The single-project layout was chosen here to avoid cross-project ceremony for a self-contained challenge.
