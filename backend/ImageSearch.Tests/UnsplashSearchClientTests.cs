@@ -5,6 +5,33 @@ namespace ImageSearch.Tests;
 
 public class UnsplashSearchClientTests
 {
+    // ── rate-limit header tracking ────────────────────────────────────────────
+
+    [Fact]
+    public async Task SearchAsync_UpdatesTrackerWithRateLimitRemainingHeader()
+    {
+        var tracker = new CapturingTracker();
+        var headers = new Dictionary<string, string> { ["X-Ratelimit-Remaining"] = "42" };
+        var client = CreateClient("""{ "results": [] }""", out _, tracker, headers);
+
+        await client.SearchAsync("cats", CancellationToken.None);
+
+        Assert.Equal(42, tracker.Remaining);
+    }
+
+    [Fact]
+    public async Task SearchAsync_WhenRateLimitHeaderAbsent_DoesNotUpdateTracker()
+    {
+        var tracker = new CapturingTracker();
+        var client = CreateClient("""{ "results": [] }""", out _, tracker);
+
+        await client.SearchAsync("cats", CancellationToken.None);
+
+        Assert.Null(tracker.Remaining);
+    }
+
+    // ── existing behaviour ────────────────────────────────────────────────────
+
     [Fact]
     public async Task SearchAsync_ParsesResultsIntoTypedPhotos()
     {
@@ -60,24 +87,32 @@ public class UnsplashSearchClientTests
     }
 
     private static UnsplashSearchClient CreateClient(
-        string responseJson, out RecordingHandler handler)
+        string responseJson,
+        out RecordingHandler handler,
+        IRateLimitTracker? tracker = null,
+        IReadOnlyDictionary<string, string>? responseHeaders = null)
     {
-        handler = new RecordingHandler(responseJson);
+        handler = new RecordingHandler(responseJson, responseHeaders);
         var http = new HttpClient(handler);
         var options = new UnsplashOptions
         {
             AccessKey = "test-key",
             BaseUrl = "https://api.unsplash.test",
         };
-        return new UnsplashSearchClient(http, options);
+        return new UnsplashSearchClient(http, options, tracker ?? new NullTracker());
     }
 
     /// <summary>Captures the outgoing request and returns a canned JSON body.</summary>
     private sealed class RecordingHandler : HttpMessageHandler
     {
         private readonly string _responseJson;
+        private readonly IReadOnlyDictionary<string, string>? _responseHeaders;
 
-        public RecordingHandler(string responseJson) => _responseJson = responseJson;
+        public RecordingHandler(string responseJson, IReadOnlyDictionary<string, string>? responseHeaders = null)
+        {
+            _responseJson = responseJson;
+            _responseHeaders = responseHeaders;
+        }
 
         public HttpRequestMessage? LastRequest { get; private set; }
 
@@ -85,10 +120,28 @@ public class UnsplashSearchClientTests
             HttpRequestMessage request, CancellationToken cancellationToken)
         {
             LastRequest = request;
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            var response = new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent(_responseJson),
-            });
+            };
+            if (_responseHeaders is not null)
+            {
+                foreach (var (key, value) in _responseHeaders)
+                    response.Headers.TryAddWithoutValidation(key, value);
+            }
+            return Task.FromResult(response);
         }
+    }
+
+    private sealed class CapturingTracker : IRateLimitTracker
+    {
+        public int? Remaining { get; private set; }
+        public void Update(int remaining) => Remaining = remaining;
+    }
+
+    private sealed class NullTracker : IRateLimitTracker
+    {
+        public int? Remaining => null;
+        public void Update(int remaining) { }
     }
 }

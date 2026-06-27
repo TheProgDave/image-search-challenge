@@ -35,6 +35,7 @@ var unsplashOptions = builder.Configuration
     .Get<UnsplashOptions>() ?? new UnsplashOptions();
 builder.Services.AddSingleton(unsplashOptions);
 
+builder.Services.AddSingleton<IRateLimitTracker, RateLimitTracker>();
 builder.Services.AddHttpClient<IUnsplashSearchClient, UnsplashSearchClient>();
 builder.Services.AddHttpClient<IImageDownloadService, ImageDownloadService>();
 

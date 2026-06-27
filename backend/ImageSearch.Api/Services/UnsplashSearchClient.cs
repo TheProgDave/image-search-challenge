@@ -21,11 +21,13 @@ public sealed class UnsplashSearchClient : IUnsplashSearchClient
 
     private readonly HttpClient _http;
     private readonly UnsplashOptions _options;
+    private readonly IRateLimitTracker _rateLimitTracker;
 
-    public UnsplashSearchClient(HttpClient http, UnsplashOptions options)
+    public UnsplashSearchClient(HttpClient http, UnsplashOptions options, IRateLimitTracker rateLimitTracker)
     {
         _http = http;
         _options = options;
+        _rateLimitTracker = rateLimitTracker;
     }
 
     public async Task<IReadOnlyList<UnsplashPhoto>> SearchAsync(
@@ -41,6 +43,12 @@ public sealed class UnsplashSearchClient : IUnsplashSearchClient
 
         using var response = await _http.SendAsync(request, cancellationToken);
         response.EnsureSuccessStatusCode();
+
+        if (response.Headers.TryGetValues("X-Ratelimit-Remaining", out var values) &&
+            int.TryParse(values.FirstOrDefault(), out var remaining))
+        {
+            _rateLimitTracker.Update(remaining);
+        }
 
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
         var payload = await JsonSerializer.DeserializeAsync<SearchResponseDto>(
