@@ -7,6 +7,7 @@ import { ResultsGrid } from './components/ResultsGrid'
 function App() {
   const [images, setImages] = useState<ImageResult[]>([])
   const [status, setStatus] = useState<string | null>(null)
+  const [failedCount, setFailedCount] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [searched, setSearched] = useState(false)
@@ -15,11 +16,13 @@ function App() {
     setLoading(true)
     setError(null)
     setStatus(null)
+    setFailedCount(0)
     setSearched(true)
     try {
       const response = await search(query)
       setImages(response.images)
       setStatus(response.message)
+      setFailedCount(response.failures?.length ?? 0)
     } catch (err) {
       setImages([])
       setError(err instanceof Error ? err.message : 'Something went wrong.')
@@ -56,6 +59,16 @@ function App() {
         <p className="text-center text-gray-500 dark:text-gray-400">
           Searching…
         </p>
+      )}
+
+      {!loading && failedCount > 0 && (
+        <div
+          role="status"
+          className="mx-auto mb-6 max-w-xl rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-300"
+        >
+          {failedCount} image{failedCount === 1 ? '' : 's'} couldn’t be loaded and{' '}
+          {failedCount === 1 ? 'was' : 'were'} skipped.
+        </div>
       )}
 
       {!loading && status && (
