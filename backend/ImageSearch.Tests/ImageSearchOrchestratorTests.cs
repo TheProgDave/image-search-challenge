@@ -9,8 +9,7 @@ public class ImageSearchOrchestratorTests
     private const string ConnId = "conn-1";
 
     private static UnsplashPhoto Photo(string id, int likes = 0) =>
-        new(id, likes, "Author " + id, $"https://unsplash.com/@{id}",
-            $"https://img/{id}/thumb", $"https://img/{id}/small", $"https://img/{id}/full");
+        new(id, likes, "Author " + id, $"https://unsplash.com/@{id}", $"https://img/{id}/full");
 
     // ── tracer bullet ──────────────────────────────────────────────────────────
 

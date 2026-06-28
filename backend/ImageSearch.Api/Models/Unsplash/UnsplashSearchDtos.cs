@@ -16,8 +16,6 @@ internal sealed record PhotoDto(
     [property: JsonPropertyName("user")] UserDto? User);
 
 internal sealed record UrlsDto(
-    [property: JsonPropertyName("thumb")] string? Thumb,
-    [property: JsonPropertyName("small")] string? Small,
     [property: JsonPropertyName("full")] string? Full);
 
 internal sealed record UserDto(

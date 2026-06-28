@@ -10,6 +10,4 @@ public record UnsplashPhoto(
     int Likes,
     string AuthorName,
     string AuthorProfileUrl,
-    string ThumbnailUrl,
-    string SmallUrl,
     string SourceUrl);

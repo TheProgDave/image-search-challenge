@@ -67,9 +67,6 @@ public sealed class UnsplashSearchClient : IUnsplashSearchClient
                 Likes: r.Likes,
                 AuthorName: r.User?.Name ?? string.Empty,
                 AuthorProfileUrl: r.User?.Links?.Html ?? string.Empty,
-                ThumbnailUrl: r.Urls?.Thumb ?? string.Empty,
-                SmallUrl: r.Urls?.Small ?? string.Empty,
-                // Full-resolution original we download and resize down from.
                 SourceUrl: r.Urls?.Full ?? string.Empty))
             .ToList();
     }

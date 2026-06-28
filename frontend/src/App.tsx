@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { HubConnectionBuilder, type HubConnection } from '@microsoft/signalr'
+import { useEffect, useState } from 'react'
+import { HubConnectionBuilder } from '@microsoft/signalr'
 import { API_BASE_URL, resolveImageUrls, startSearch } from './api'
 import type {
   ImageProgressEvent,
@@ -11,7 +11,6 @@ import { SearchBar } from './components/SearchBar'
 import { ResultsGrid } from './components/ResultsGrid'
 
 function App() {
-  const connRef = useRef<HubConnection | null>(null)
   const [connectionId, setConnectionId] = useState<string | null>(null)
 
   const [images, setImages] = useState<ImageResult[]>([])
@@ -21,7 +20,6 @@ function App() {
   const [status, setStatus] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
-  const [searched, setSearched] = useState(false)
 
   useEffect(() => {
     const conn = new HubConnectionBuilder()
@@ -56,7 +54,6 @@ function App() {
       .then(() => { if (active) setConnectionId(conn.connectionId) })
       .catch(() => { if (active) setError('Could not connect to the server.') })
 
-    connRef.current = conn
     return () => {
       active = false
       conn.stop()
@@ -73,7 +70,6 @@ function App() {
     setProcessed(0)
     setTotal(null)
     setFailedCount(0)
-    setSearched(true)
 
     try {
       await startSearch(query, connectionId)

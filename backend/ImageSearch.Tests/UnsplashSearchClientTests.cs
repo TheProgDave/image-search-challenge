@@ -69,8 +69,6 @@ public class UnsplashSearchClientTests
         Assert.Equal(42, photo.Likes);
         Assert.Equal("Jane Doe", photo.AuthorName);
         Assert.Equal("https://unsplash.com/@jane", photo.AuthorProfileUrl);
-        Assert.Equal("https://img/abc/thumb", photo.ThumbnailUrl);
-        Assert.Equal("https://img/abc/small", photo.SmallUrl);
         Assert.Equal("https://img/abc/full", photo.SourceUrl);
     }
 
