@@ -45,9 +45,9 @@ function App() {
       setLoading(false)
     })
 
-    // Guard against React Strict Mode's double-invoke: if cleanup fires before
-    // start() resolves, ignore the rejected promise rather than showing an error
-    // the second connection will fix on its own.
+    // React Strict Mode double-invokes effects. setConnectionId(null) in cleanup
+    // clears any stale ID if start() resolved before cleanup fired; active=false
+    // suppresses the error if start() was still pending when cleanup fired.
     let active = true
     conn
       .start()
@@ -56,6 +56,7 @@ function App() {
 
     return () => {
       active = false
+      setConnectionId(null)
       conn.stop()
     }
   }, [])
