@@ -57,6 +57,7 @@ builder.Services.AddSingleton(orchestratorOptions);
 builder.Services.AddSingleton<IJobNotifier, JobNotifier>();
 
 builder.Services.AddScoped<IImageSearchService, ImageSearchOrchestrator>();
+builder.Services.AddSingleton<IImageSearchDispatcher, ImageSearchDispatcher>();
 
 var app = builder.Build();
 
