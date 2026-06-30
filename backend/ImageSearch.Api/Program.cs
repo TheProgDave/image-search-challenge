@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using ImageSearch.Api.Hubs;
 using ImageSearch.Api.Services;
+using Microsoft.Extensions.FileProviders;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -30,47 +31,20 @@ builder.Services.AddSignalR()
     .AddJsonProtocol(options =>
         options.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
-var unsplashOptions = builder.Configuration
-    .GetSection("Unsplash")
-    .Get<UnsplashOptions>() ?? new UnsplashOptions();
-UnsplashOptionsValidator.EnsureValid(unsplashOptions);
-builder.Services.AddSingleton(unsplashOptions);
-
-builder.Services.AddSingleton<IRateLimitTracker, RateLimitTracker>();
-builder.Services.AddHttpClient<IUnsplashSearchClient, UnsplashSearchClient>();
-builder.Services.AddHttpClient<IImageDownloadService, ImageDownloadService>();
-
-var storageOptions = builder.Configuration
-    .GetSection("Storage")
-    .Get<ImageStorageOptions>() ?? new ImageStorageOptions();
-storageOptions.RootPath = Path.Combine(builder.Environment.ContentRootPath, storageOptions.RootPath);
-builder.Services.AddSingleton(storageOptions);
-builder.Services.AddSingleton<IImageResizeService, ImageResizeService>();
-builder.Services.AddSingleton<IImageStore, ImageStore>();
-
-var orchestratorOptions = builder.Configuration
-    .GetSection("Processing")
-    .Get<OrchestratorOptions>() ?? new OrchestratorOptions();
-builder.Services.AddSingleton(orchestratorOptions);
-
-// IJobNotifier wraps the SignalR hub context — singleton because IHubContext is singleton.
-builder.Services.AddSingleton<IJobNotifier, JobNotifier>();
-
-builder.Services.AddScoped<IImageSearchService, ImageSearchOrchestrator>();
-builder.Services.AddSingleton<IImageSearchDispatcher, ImageSearchDispatcher>();
+builder.Services.AddUnsplashSearch();
+builder.Services.AddImageProcessing();
+builder.Services.AddJobPipeline();
 
 var app = builder.Build();
 
 if (app.Environment.IsDevelopment())
-{
     app.MapOpenApi();
-}
 
-var storagePath = storageOptions.RootPath;
+var storagePath = app.Services.GetRequiredService<ImageStorageOptions>().RootPath;
 Directory.CreateDirectory(storagePath);
 app.UseStaticFiles(new StaticFileOptions
 {
-    FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(storagePath),
+    FileProvider = new PhysicalFileProvider(storagePath),
     RequestPath = ImageStore.RequestPath,
 });
 
