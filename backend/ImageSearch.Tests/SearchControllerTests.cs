@@ -3,7 +3,6 @@ using ImageSearch.Api.Controllers;
 using ImageSearch.Api.Models;
 using ImageSearch.Api.Services;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ImageSearch.Tests;
 
@@ -63,22 +62,60 @@ public class SearchControllerTests
         Assert.IsType<AcceptedResult>(result);
     }
 
+    // ── dispatch ──────────────────────────────────────────────────────────────
+
+    [Fact]
+    public void Search_WhenValid_DispatchesWithCorrectArgsAndReturnsJobId()
+    {
+        var dispatcher = new StubDispatcher();
+        var controller = BuildController(remaining: null, dispatcher);
+
+        var result = controller.Search(new SearchRequest("cats", "conn-1"));
+
+        Assert.Equal("cats", dispatcher.LastQuery);
+        Assert.Equal("conn-1", dispatcher.LastConnectionId);
+        var accepted = Assert.IsType<AcceptedResult>(result);
+        var response = Assert.IsType<StartJobResponse>(accepted.Value);
+        Assert.Equal(dispatcher.LastJobId, response.JobId);
+    }
+
+    [Fact]
+    public void Search_WhenRateLimitExhausted_DoesNotDispatch()
+    {
+        var dispatcher = new StubDispatcher();
+        var controller = BuildController(remaining: 0, dispatcher);
+
+        controller.Search(new SearchRequest("cats", "conn-1"));
+
+        Assert.Equal(0, dispatcher.DispatchCount);
+    }
+
     // ── helpers ───────────────────────────────────────────────────────────────
 
-    private static SearchController BuildController(int? remaining) =>
-        new(new NullScopeFactory(), new StubTracker(remaining));
+    private static SearchController BuildController(int? remaining, IImageSearchDispatcher? dispatcher = null) =>
+        new(dispatcher ?? new StubDispatcher(), new StubTracker(remaining));
+
+    private sealed class StubDispatcher : IImageSearchDispatcher
+    {
+        public int DispatchCount { get; private set; }
+        public Guid LastJobId { get; private set; }
+        public string? LastQuery { get; private set; }
+        public string? LastConnectionId { get; private set; }
+
+        public Guid Dispatch(string query, string connectionId)
+        {
+            DispatchCount++;
+            LastQuery = query;
+            LastConnectionId = connectionId;
+            LastJobId = Guid.NewGuid();
+            return LastJobId;
+        }
+    }
 
     private sealed class StubTracker : IRateLimitTracker
     {
         public StubTracker(int? remaining) => Remaining = remaining;
         public int? Remaining { get; }
         public void Update(int remaining) { }
-    }
-
-    // The fire-and-forget Task.Run in the controller discards exceptions, so
-    // CreateScope throwing is fine — the controller has already returned Accepted.
-    private sealed class NullScopeFactory : IServiceScopeFactory
-    {
-        public IServiceScope CreateScope() => throw new NotSupportedException();
     }
 }

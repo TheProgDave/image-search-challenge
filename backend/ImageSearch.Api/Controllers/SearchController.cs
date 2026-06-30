@@ -8,12 +8,12 @@ namespace ImageSearch.Api.Controllers;
 [Route("api/[controller]")]
 public sealed class SearchController : ControllerBase
 {
-    private readonly IServiceScopeFactory _scopeFactory;
+    private readonly IImageSearchDispatcher _dispatcher;
     private readonly IRateLimitTracker _rateLimitTracker;
 
-    public SearchController(IServiceScopeFactory scopeFactory, IRateLimitTracker rateLimitTracker)
+    public SearchController(IImageSearchDispatcher dispatcher, IRateLimitTracker rateLimitTracker)
     {
-        _scopeFactory = scopeFactory;
+        _dispatcher = dispatcher;
         _rateLimitTracker = rateLimitTracker;
     }
 
@@ -32,15 +32,7 @@ public sealed class SearchController : ControllerBase
             return StatusCode(StatusCodes.Status429TooManyRequests,
                 new { success = false, message = "Unsplash rate limit reached. Please try again later." });
 
-        var jobId = Guid.NewGuid();
-
-        _ = Task.Run(async () =>
-        {
-            await using var scope = _scopeFactory.CreateAsyncScope();
-            var service = scope.ServiceProvider.GetRequiredService<IImageSearchService>();
-            await service.RunAsync(jobId, request.Query, request.ConnectionId, CancellationToken.None);
-        });
-
+        var jobId = _dispatcher.Dispatch(request.Query, request.ConnectionId);
         return Accepted(new StartJobResponse(jobId));
     }
 }
