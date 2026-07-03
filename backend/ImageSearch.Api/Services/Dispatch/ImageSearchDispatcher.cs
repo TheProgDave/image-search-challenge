@@ -1,5 +1,3 @@
-using Microsoft.Extensions.DependencyInjection;
-
 namespace ImageSearch.Api.Services;
 
 public sealed class ImageSearchDispatcher : IImageSearchDispatcher
