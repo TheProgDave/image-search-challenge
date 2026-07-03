@@ -6,8 +6,7 @@ namespace ImageSearch.Tests;
 public class ImageSelectorTests
 {
     private static UnsplashPhoto Photo(string id, int likes) =>
-        new(id, likes, "Author", "https://unsplash.com/@author",
-            $"https://img/{id}/thumb", $"https://img/{id}/small", $"https://img/{id}/full");
+        new(id, likes, "Author", "https://unsplash.com/@author", $"https://img/{id}/full");
 
     [Fact]
     public void SelectTop_ReturnsTenMostLikedInDescendingOrder()
