@@ -1,0 +1,29 @@
+services:
+  api:
+    build: ./backend
+    ports:
+      - "5290:8080"
+    environment:
+      # The app refuses to start without a key (options validation). Put it in
+      # a .env file next to this compose file, or export it in your shell.
+      Unsplash__AccessKey: ${UNSPLASH__ACCESSKEY:?Set UNSPLASH__ACCESSKEY in .env or your environment — see .env.example}
+    volumes:
+      # Processed images survive container restarts.
+      - image-storage:/app/storage
+
+  web:
+    build:
+      context: ./frontend
+      args:
+        # Baked into the bundle at build time: the API origin as seen from the
+        # user's browser. Matches the "5290:8080" mapping above.
+        VITE_API_BASE_URL: http://localhost:5290
+    ports:
+      # Served at http://localhost:5173 — the origin the API's default CORS
+      # policy allows.
+      - "5173:80"
+    depends_on:
+      - api
+
+volumes:
+  image-storage:

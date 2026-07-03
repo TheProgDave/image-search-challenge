@@ -15,7 +15,21 @@ A full-stack app that takes a search query, retrieves images, processes them
 - [.NET SDK 10](https://dotnet.microsoft.com/download)
 - [Node.js 20+](https://nodejs.org/) and npm
 
-## Running the app
+## Running with Docker
+
+The quickest way to run the whole app. Requires [Docker](https://docs.docker.com/get-docker/) with Compose.
+
+```bash
+cp .env.example .env   # then paste your Unsplash access key into .env
+docker compose up --build
+```
+
+- Frontend: <http://localhost:5173>
+- API: <http://localhost:5290>
+
+Processed images persist in the `image-storage` volume across restarts.
+
+## Running the app locally
 
 The backend and frontend run as two separate processes, so use two terminals.
 
