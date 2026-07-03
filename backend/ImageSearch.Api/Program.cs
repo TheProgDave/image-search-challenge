@@ -25,15 +25,16 @@ builder.Services.AddControllers()
         options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddOpenApi();
 
-// SignalR: pushes per-image progress and job-completion events to the caller.
-// JsonStringEnumConverter ensures JobStatus arrives as "Completed" not 0.
+// SignalR: pushes per-image progress and job-completion events to watchers of
+// each job's group. JsonStringEnumConverter ensures JobState arrives as
+// "Completed" not 0.
 builder.Services.AddSignalR()
     .AddJsonProtocol(options =>
         options.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
 builder.Services.AddUnsplashSearch();
 builder.Services.AddImageProcessing();
-builder.Services.AddJobPipeline();
+builder.Services.AddSearchJobs();
 
 var app = builder.Build();
 

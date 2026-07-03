@@ -7,11 +7,29 @@ export interface ImageResult {
   likes: number
 }
 
-export type JobStatus = 'Completed' | 'PartialSuccess' | 'Failed'
+export type JobState =
+  | 'Running'
+  | 'Completed'
+  | 'PartialSuccess'
+  | 'Failed'
+  | 'Cancelled'
 
 export interface ImageFailure {
   id: string
   reason: string
+}
+
+/** Point-in-time view of a job, returned by `watch(jobId)` and GET /api/jobs/{id}. */
+export interface JobSnapshot {
+  jobId: string
+  query: string
+  state: JobState
+  total: number | null
+  images: ImageResult[]
+  failures: ImageFailure[]
+  message: string | null
+  createdAt: string
+  finishedAt: string | null
 }
 
 // ── SignalR event payloads ────────────────────────────────────────────────────
@@ -30,7 +48,7 @@ export interface ImageProgressEvent {
 
 export interface JobCompleteEvent {
   jobId: string
-  status: JobStatus
+  status: JobState
   message: string
 }
 

@@ -5,18 +5,15 @@ export const API_BASE_URL =
 
 /**
  * Submits a search query to the back end. Returns the job ID immediately;
- * progress and results arrive via SignalR events on the hub.
+ * call `watch(jobId)` on the hub to receive the snapshot and live events.
  */
-export async function startSearch(
-  query: string,
-  connectionId: string,
-): Promise<StartJobResponse> {
+export async function startSearch(query: string): Promise<StartJobResponse> {
   let response: Response
   try {
     response = await fetch(`${API_BASE_URL}/api/search`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query, connectionId }),
+      body: JSON.stringify({ query }),
     })
   } catch {
     throw new Error('Could not reach the server. Is the back end running?')

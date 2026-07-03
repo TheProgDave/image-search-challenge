@@ -8,31 +8,31 @@ namespace ImageSearch.Api.Controllers;
 [Route("api/[controller]")]
 public sealed class SearchController : ControllerBase
 {
-    private readonly IImageSearchDispatcher _dispatcher;
+    private readonly ISearchJobs _jobs;
     private readonly IRateLimitTracker _rateLimitTracker;
 
-    public SearchController(IImageSearchDispatcher dispatcher, IRateLimitTracker rateLimitTracker)
+    public SearchController(ISearchJobs jobs, IRateLimitTracker rateLimitTracker)
     {
-        _dispatcher = dispatcher;
+        _jobs = jobs;
         _rateLimitTracker = rateLimitTracker;
     }
 
     /// <summary>
-    /// Accepts a search query and SignalR connection ID, fires the pipeline in
-    /// the background, and returns a job ID immediately. Progress and completion
-    /// events are pushed directly to the caller via the SignalR hub.
+    /// Accepts a search query, starts the job in the background, and returns
+    /// its ID immediately. Progress arrives via the SignalR hub's job group
+    /// (join with <c>watch(jobId)</c>); the snapshot is at GET /api/jobs/{id}.
     /// </summary>
     [HttpPost]
     public IActionResult Search([FromBody] SearchRequest request)
     {
         if (!ModelState.IsValid)
-            return BadRequest(new { success = false, message = "Query and connectionId are required." });
+            return BadRequest(new { success = false, message = "A search query is required." });
 
         if (_rateLimitTracker.Remaining == 0)
             return StatusCode(StatusCodes.Status429TooManyRequests,
                 new { success = false, message = "Unsplash rate limit reached. Please try again later." });
 
-        var jobId = _dispatcher.Dispatch(request.Query, request.ConnectionId);
-        return Accepted(new StartJobResponse(jobId));
+        var job = _jobs.Start(request.Query);
+        return AcceptedAtRoute("GetJob", new { id = job.JobId }, new StartJobResponse(job.JobId));
     }
 }
