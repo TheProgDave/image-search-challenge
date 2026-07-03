@@ -16,7 +16,7 @@ public class SearchControllerTests
         var controller = BuildController(remaining: null);
         controller.ModelState.AddModelError("Query", "A search query is required.");
 
-        var result = controller.Search(new SearchRequest(null!, null!));
+        var result = controller.Search(new SearchRequest(null!));
 
         var bad = Assert.IsType<BadRequestObjectResult>(result);
         var json = JsonSerializer.Serialize(bad.Value);
@@ -32,7 +32,7 @@ public class SearchControllerTests
     {
         var controller = BuildController(remaining: 0);
 
-        var result = controller.Search(new SearchRequest("cats", "conn-1"));
+        var result = controller.Search(new SearchRequest("cats"));
 
         var status = Assert.IsType<ObjectResult>(result);
         Assert.Equal(429, status.StatusCode);
@@ -47,9 +47,9 @@ public class SearchControllerTests
     {
         var controller = BuildController(remaining: null);
 
-        var result = controller.Search(new SearchRequest("cats", "conn-1"));
+        var result = controller.Search(new SearchRequest("cats"));
 
-        Assert.IsType<AcceptedResult>(result);
+        Assert.IsType<AcceptedAtRouteResult>(result);
     }
 
     [Fact]
@@ -57,59 +57,62 @@ public class SearchControllerTests
     {
         var controller = BuildController(remaining: 5);
 
-        var result = controller.Search(new SearchRequest("cats", "conn-1"));
+        var result = controller.Search(new SearchRequest("cats"));
 
-        Assert.IsType<AcceptedResult>(result);
+        Assert.IsType<AcceptedAtRouteResult>(result);
     }
 
-    // ── dispatch ──────────────────────────────────────────────────────────────
+    // ── job start ─────────────────────────────────────────────────────────────
 
     [Fact]
-    public void Search_WhenValid_DispatchesWithCorrectArgsAndReturnsJobId()
+    public void Search_WhenValid_StartsJobAndReturnsItsIdWithJobRoute()
     {
-        var dispatcher = new StubDispatcher();
-        var controller = BuildController(remaining: null, dispatcher);
+        var jobs = new StubSearchJobs();
+        var controller = BuildController(remaining: null, jobs);
 
-        var result = controller.Search(new SearchRequest("cats", "conn-1"));
+        var result = controller.Search(new SearchRequest("cats"));
 
-        Assert.Equal("cats", dispatcher.LastQuery);
-        Assert.Equal("conn-1", dispatcher.LastConnectionId);
-        var accepted = Assert.IsType<AcceptedResult>(result);
+        Assert.Equal("cats", jobs.LastQuery);
+        var accepted = Assert.IsType<AcceptedAtRouteResult>(result);
+        Assert.Equal("GetJob", accepted.RouteName);
+        Assert.Equal(jobs.LastJobId, accepted.RouteValues!["id"]);
         var response = Assert.IsType<StartJobResponse>(accepted.Value);
-        Assert.Equal(dispatcher.LastJobId, response.JobId);
+        Assert.Equal(jobs.LastJobId, response.JobId);
     }
 
     [Fact]
-    public void Search_WhenRateLimitExhausted_DoesNotDispatch()
+    public void Search_WhenRateLimitExhausted_DoesNotStartAJob()
     {
-        var dispatcher = new StubDispatcher();
-        var controller = BuildController(remaining: 0, dispatcher);
+        var jobs = new StubSearchJobs();
+        var controller = BuildController(remaining: 0, jobs);
 
-        controller.Search(new SearchRequest("cats", "conn-1"));
+        controller.Search(new SearchRequest("cats"));
 
-        Assert.Equal(0, dispatcher.DispatchCount);
+        Assert.Equal(0, jobs.StartCount);
     }
 
     // ── helpers ───────────────────────────────────────────────────────────────
 
-    private static SearchController BuildController(int? remaining, IImageSearchDispatcher? dispatcher = null) =>
-        new(dispatcher ?? new StubDispatcher(), new StubTracker(remaining));
+    private static SearchController BuildController(int? remaining, ISearchJobs? jobs = null) =>
+        new(jobs ?? new StubSearchJobs(), new StubTracker(remaining));
 
-    private sealed class StubDispatcher : IImageSearchDispatcher
+    private sealed class StubSearchJobs : ISearchJobs
     {
-        public int DispatchCount { get; private set; }
+        public int StartCount { get; private set; }
         public Guid LastJobId { get; private set; }
         public string? LastQuery { get; private set; }
-        public string? LastConnectionId { get; private set; }
 
-        public Guid Dispatch(string query, string connectionId)
+        public JobSnapshot Start(string query)
         {
-            DispatchCount++;
+            StartCount++;
             LastQuery = query;
-            LastConnectionId = connectionId;
             LastJobId = Guid.NewGuid();
-            return LastJobId;
+            return new JobSnapshot(
+                LastJobId, query, JobState.Running, null, [], [], null,
+                DateTimeOffset.UnixEpoch, null);
         }
+
+        public JobSnapshot? Find(Guid jobId) => null;
     }
 
     private sealed class StubTracker : IRateLimitTracker
